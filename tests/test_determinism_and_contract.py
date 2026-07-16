@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import socket
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -28,3 +29,27 @@ def test_deterministic_report_bytes_with_fixed_timing(tmp_path: Path) -> None:
     second = json_text(build_report(state, stamp, stamp))
     assert first == second
     assert [finding.code for finding in state.findings] == sorted([finding.code for finding in state.findings])
+
+
+def test_audit_is_offline_and_does_not_mutate_archive(
+    copied_producer_fixture: Path,
+    monkeypatch: object,
+) -> None:
+    before = {
+        path.relative_to(copied_producer_fixture).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in copied_producer_fixture.rglob("*")
+        if path.is_file()
+    }
+
+    def reject_network(*args: object, **kwargs: object) -> object:
+        raise AssertionError("audit attempted network access")
+
+    monkeypatch.setattr(socket, "socket", reject_network)  # type: ignore[attr-defined]
+    state = audit_archive(copied_producer_fixture, "companies-house-v2", Policy(content_validation="safe"))
+    after = {
+        path.relative_to(copied_producer_fixture).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in copied_producer_fixture.rglob("*")
+        if path.is_file()
+    }
+    assert state.findings == []
+    assert after == before

@@ -2,11 +2,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Use a process-unique workspace temp root across sandboxed Windows identities."""
+    if config.option.basetemp is None:
+        config.option.basetemp = str(Path.cwd() / f".pytest-tmp-{os.getpid()}")
 
 
 @pytest.fixture

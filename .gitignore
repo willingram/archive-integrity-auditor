@@ -1,7 +1,7 @@
 .venv/
 .uv-cache/
 .pytest_cache/
-.pytest-tmp/
+.pytest-tmp*/
 .mypy_cache/
 .ruff_cache/
 __pycache__/

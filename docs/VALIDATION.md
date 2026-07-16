@@ -1,6 +1,40 @@
 # Release validation evidence
 
-This file is updated after the final validation pass for each release. Required evidence includes lint, tests, strict
-type checking, wheel/sdist build, Twine metadata validation, exact README command execution, distribution-content
-inspection, an isolated clean-wheel install, producer-fixture acceptance, and a private-residue scan.
+## 0.1.0 — 2026-07-16
 
+The exact documented release commands completed successfully on Windows with Python 3.14:
+
+```text
+uv run ruff check .        All checks passed
+uv run pytest              48 passed, 1 skipped
+uv run mypy src            Success: no issues in 20 source files
+uv build                   wheel and source distribution built
+uv run twine check dist/*  both distributions passed
+```
+
+The one local skip is the internal/escaping symlink test because this Windows sandbox does not grant symlink creation;
+the test is active on CI hosts that permit links. The remaining Windows path tests include absolute, UNC,
+drive-relative, parent traversal, backslash, controls, reserved names, trailing characters, case folding, and a
+sentinel proving that rejected paths are never read.
+
+Acceptance evidence:
+
+- The exact committed Companies House Downloader v2 fixture passed with one record, one file, 193 retained bytes,
+  and zero findings. A same-length controlled byte mutation produced only `file.hash-mismatch`.
+- A changed-source two-version chain passed; missing, cyclic, branching, asymmetric, and cross-identity variants
+  produced their specific version findings.
+- A read-only manual regression of the documented legacy archive verified all 302 files and 77,463,503 retained
+  bytes with zero integrity/completeness errors. It emitted 778 expected compatibility warnings: 519 absent fields,
+  258 representation derivations, and one explicitly unknown original retrieval time.
+- A test that replaces socket construction with an exception still passes the producer fixture and byte-compares
+  every archive file before/after, demonstrating offline and non-mutating behavior.
+- All exact quick-start, JSON, report, warning-threshold, expected-failure, profile, schema, and explain commands in
+  the README were executed. JSON mode emitted one parseable object; durable reports were created on pass and fail.
+- The wheel installed through `pip` into a new Python 3.12 virtual environment. Both console aliases and
+  `python -m archive_integrity_auditor` worked, and the wheel audited the producer fixture successfully.
+- Wheel and source-distribution listings contain the package, schemas, valid/invalid examples, tests (sdist), README,
+  design/security/contribution documents, changelog, and MIT license. They contain no caches, local archives,
+  machine-local absolute paths, or private project names.
+
+CI repeats lint, tests, and strict typing on Windows, Ubuntu, and macOS for Python 3.11 and 3.14, then performs build,
+Twine, and clean-wheel smoke checks.

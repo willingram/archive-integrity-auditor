@@ -94,7 +94,7 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --basetemp=.pytest-tmp"
+addopts = "-ra -p no:cacheprovider"
 
 [tool.ruff]
 line-length = 130
