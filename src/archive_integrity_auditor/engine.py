@@ -95,7 +95,10 @@ def audit_archive(root: Path, profile_name: str, policy: Policy) -> AuditState:
     _load_manifest(manifest_path, profile, state)
     _validate_run_records(resolved_root, state)
     _check_record_ids(state)
-    _check_stable_identifiers(state)
+    if selected in {"generic-v2", "companies-house-v2"}:
+        _check_stable_identifiers(state)
+    else:
+        state.skip("v2 stable identifier checks not applicable to legacy-v1", len(state.records))
     safe_paths = _validate_paths(resolved_root, state.records, state, policy)
     _check_files(state.records, safe_paths, state, policy)
     _check_duplicates(state.records, state, policy)

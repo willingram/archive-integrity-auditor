@@ -72,7 +72,9 @@ Compatibility is deliberately honest rather than permissive. Integer schema vers
 record because it covered mixed shapes. Known later-added fields produce `legacy.field-absent`; representation may be
 derived only from the URL format or extension and is labeled `legacy.representation-derived`. A null original
 retrieval time stays null and receives `legacy.original-retrieval-unknown`; file modification time is never used.
-Legacy findings default to warnings while missing byte metadata and integrity failures remain errors.
+Legacy normalized records use synthetic `legacy-line-*` locators because v1 published no canonical stable-ID
+algorithm. V2 stable-ID and related-representation recomputation is therefore explicitly inapplicable to this
+profile. Legacy findings default to warnings while missing byte metadata and integrity failures remain errors.
 
 ## URLs, content, and determinism
 

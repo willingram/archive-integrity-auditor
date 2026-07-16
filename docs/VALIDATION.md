@@ -33,13 +33,17 @@ Acceptance evidence:
   produced their specific version findings.
 - A read-only manual regression of the documented legacy archive verified all 302 files and 77,463,503 retained
   bytes with zero integrity/completeness errors. It emitted 778 expected compatibility warnings: 519 absent fields,
-  258 representation derivations, and one explicitly unknown original retrieval time.
+  258 representation derivations, and one explicitly unknown original retrieval time. The 302 synthetic
+  `legacy-line-*` IDs are explicitly outside the v2 stable-ID contract and produced no mismatch findings; the audit
+  exited 0 under the default error threshold.
 - A test that replaces socket construction with an exception still passes the producer fixture and byte-compares
   every archive file before/after, demonstrating offline and non-mutating behavior.
 - All exact quick-start, JSON, report, warning-threshold, expected-failure, profile, schema, and explain commands in
   the README were executed. JSON mode emitted one parseable object; durable reports were created on pass and fail.
 - The wheel installed through `pip` into a new Python 3.14 virtual environment. CLI help/version, JSON profile
   listing through `python -m archive_integrity_auditor`, and a zero-finding producer-fixture audit all succeeded.
+  The rebuilt wheel also reproduced the real legacy result: exit 0, 302 files, 77,463,503 bytes, zero errors, and
+  778 compatibility warnings.
 - Wheel and source-distribution listings contain the package, schemas, valid/invalid examples, tests (sdist), README,
   design/security/contribution documents, changelog, and MIT license. They contain no caches, local archives,
   machine-local absolute paths, or private project names.

@@ -7,6 +7,7 @@ import pytest
 from conftest import make_generic_archive, manifest_record, write_jsonl
 from pypdf import PdfWriter
 
+from archive_integrity_auditor.cli import main
 from archive_integrity_auditor.engine import audit_archive
 from archive_integrity_auditor.policies import Policy
 from archive_integrity_auditor.validators.pdf import _bounded_page_count
@@ -209,7 +210,7 @@ def legacy_record(content: bytes, *, retrieved_at: str | None, include_later: bo
     return record
 
 
-def test_mixed_shape_legacy_checks_bytes_without_inventing_time(tmp_path: Path) -> None:
+def test_legacy_synthetic_ids_skip_v2_checks_and_default_exit_passes(tmp_path: Path) -> None:
     root = tmp_path / "legacy"
     root.mkdir()
     content = b"<?xml version='1.0'?><html xmlns='http://www.w3.org/1999/xhtml'/>"
@@ -237,5 +238,8 @@ def test_mixed_shape_legacy_checks_bytes_without_inventing_time(tmp_path: Path) 
         "legacy.representation-derived",
         "legacy.original-retrieval-unknown",
     } <= codes(state)
+    assert "manifest.record-id-mismatch" not in codes(state)
+    assert state.skipped["v2 stable identifier checks not applicable to legacy-v1"] == 1
     assert not any(code.startswith("file.") for code in codes(state))
     assert not any(code.startswith("index.") for code in codes(state))
+    assert main(["audit", str(root)]) == 0

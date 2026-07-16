@@ -7,3 +7,5 @@
   scoped completeness, version-chain checks, packaged schemas/examples, and release validation.
 - Hardened the Companies House profile to the producer's exact schemas, recomputed stable IDs and representation
   relationships, bounded PDF page-tree traversal and parser time, pinned read-only CI, and verified every fixture byte.
+- Scoped canonical stable-ID and related-representation validation to v2 profiles so legacy `legacy-line-*`
+  compatibility identities remain non-failing while all legacy bytes are still verified.
