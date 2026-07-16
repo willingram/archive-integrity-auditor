@@ -38,10 +38,19 @@ hard input failure rather than a guess.
 ## Companies House Downloader agreement
 
 The consumer contract is the downloader's committed Draft 2020-12 schemas and offline compatibility fixture, copied
-as an independent published contract rather than imported from its source tree. The auditor relies on archive format
-major 2, `documents` content, stable manifest/index IDs, normalized contained paths, and current identity:
+as an independent published contract rather than imported from its source tree. Separate Companies House archive and
+manifest schemas preserve the producer's exact constants for producer name, filename policy, `documents` content root,
+and single-level manifested document paths; the generic-v2 schemas remain deliberately source-neutral. The auditor
+relies on archive format major 2, stable manifest/index IDs, normalized contained paths, and current identity:
 
 `(adapter, entity_id, document_key, representation)`.
+
+Stable IDs are recomputed from the producer's canonical JSON array encoding rather than accepted by syntax alone.
+Manifest content-version IDs hash `(adapter, document_key, representation, sha256)`; index IDs hash
+`(adapter, entity_id, filing_key)`; related-representation IDs hash
+`(adapter, entity_id, document_key, representation)`. Related IDs must resolve to the complete symmetric set of
+other manifested representations for the same adapter, entity, and filing, and may not self-reference or cross a
+filing boundary.
 
 Exactly one manifest version must be current per identity. Links must resolve uniquely, be symmetric, acyclic,
 unbranched, and remain within that identity; superseded artifacts remain manifested and present. Each index
@@ -71,9 +80,12 @@ URL canonicalization lowercases scheme and host, removes fragments, sorts query 
 parameters unless a profile policy explicitly names ignorable parameters. Identical bytes are informational and do
 not imply identical source identity.
 
-PDF uses `pypdf` without active execution. XML/XHTML uses the standard non-network ElementTree parser; tolerant HTML
+PDF uses `pypdf` without active execution. Its page tree is traversed by a cycle-detecting bounded counter that stops
+before pypdf can flatten an oversized tree. XML/XHTML uses the standard non-network ElementTree parser; tolerant HTML
 uses `html.parser`. Declared type, signature/root, and extension evidence are compared. Unknown binary is never
-called structurally valid. Size and page safeguards bound parser exposure; validator exceptions are findings.
+called structurally valid. Size and page safeguards bound parser exposure, and every structural validator runs in a
+killable subprocess with a configurable wall-clock limit. Timeout and validator exceptions become per-file findings
+so the audit continues.
 
 JSON keys and finding order are stable. Timing fields and the absolute audited root are intentionally variable and
 must be normalized for byte-comparison tests. Finding codes are public API: their meanings may be extended with

@@ -89,9 +89,10 @@ uv run aia explain file.hash-mismatch
 
 - `generic-v2` checks the published v2 archive, manifest, files, versions, content roots, and metadata. It has no
   registry-specific completeness claims.
-- `companies-house-v2` adds company-, document-key-, and representation-scoped reconciliation against the latest
-  archived filing indexes. It consumes the Companies House Downloader's committed archive-v2 contract without a
-  package or source dependency.
+- `companies-house-v2` enforces the Companies House Downloader's exact committed archive and manifest schemas, then
+  adds company-, document-key-, and representation-scoped reconciliation against the latest archived filing indexes.
+  Stable manifest/index IDs and related-representation relationships are recomputed. There is no package or source
+  dependency on the downloader.
 - `companies-house-legacy-v1` audits the documented flat schema-v1 archive. It accepts only known compatibility
   shapes, checks all safe local bytes, and reports missing or derived fields as `legacy.*` migration debt.
 - `auto` reads only `archive.json` and documented schema markers. Ambiguous or unsupported input is a hard failure;
@@ -114,6 +115,7 @@ symlink_policy = "reject"
 content_validation = "safe"
 max_content_bytes = 100000000
 max_pdf_pages = 10000
+content_timeout_seconds = 10.0
 fail_on = "error"
 jobs = 2
 ignored_url_query_parameters = []
@@ -133,7 +135,8 @@ never opened, hashed, inventoried as verified, or counted in retained bytes.
 
 The tool performs no network calls. Safe content validation does not execute active content or load external
 resources. Parser exceptions become findings so one hostile artifact cannot suppress the rest of the report.
-Resource limits bound structural parsing, but hashing always streams fixed-size blocks. See [`SECURITY.md`](SECURITY.md).
+Size/page limits and a killable per-file parser timeout bound structural parsing, while hashing always streams
+fixed-size blocks. See [`SECURITY.md`](SECURITY.md).
 
 ## Reports and exits
 

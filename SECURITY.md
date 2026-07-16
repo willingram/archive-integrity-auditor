@@ -15,5 +15,6 @@ documents.
 
 The auditor is offline-first and read-only. It treats persisted paths and media as hostile and does not follow an
 escaping symlink under any policy. It is not a malware scanner or safe document viewer. Audit suspicious content in
-an isolated environment and keep parser dependencies current.
-
+an isolated environment and keep parser dependencies current. Structural parsers are constrained by byte/page limits
+and a killable per-file wall-clock timeout; these controls do not replace operating-system memory limits for highly
+hostile workloads.

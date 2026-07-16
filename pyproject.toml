@@ -82,6 +82,7 @@ include = [
   "/tests",
   "/docs",
   "/.github",
+  "/scripts",
   "/pyproject.toml",
   "/uv.lock",
   "/README.md",
