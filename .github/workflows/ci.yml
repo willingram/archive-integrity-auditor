@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --extra dev --locked
+      - run: uv run ruff check .
+      - run: uv run pytest
+      - run: uv run mypy src
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+      - run: uv sync --extra dev --locked
+      - run: uv build
+      - run: uv run twine check dist/*
+      - run: python -m venv clean-venv
+      - run: clean-venv/bin/pip install dist/*.whl
+      - run: clean-venv/bin/aia audit examples/companies-house-v2 --profile auto --content-validation safe
+

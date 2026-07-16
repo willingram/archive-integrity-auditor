@@ -1,0 +1,2 @@
+{"content_roots":["documents"],"created_at":"2025-01-01T00:00:00Z","filename_policy":{"case_insensitive_collisions":true,"id":"chd-readable-v2","max_filename_bytes":200,"max_relative_path_bytes":240},"format_version":{"major":2,"minor":0},"producer":{"name":"companies-house-downloader","version":"0.1.0"},"schema_version":"2.0","source_adapters":["companies-house-html"]}
+

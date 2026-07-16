@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.archive-integrity-auditor.invalid/audit-report.schema.json",
+  "title": "Archive Integrity Auditor report v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["report_schema_version", "tool", "archive", "policy", "timing", "summary", "findings", "exit"],
+  "properties": {
+    "report_schema_version": {"const": "1.0"},
+    "tool": {"type": "object", "required": ["name", "version"]},
+    "archive": {"type": "object", "required": ["root", "profile", "schema_version"]},
+    "policy": {"type": "object"},
+    "timing": {"type": "object", "required": ["started_at", "ended_at", "elapsed_seconds"]},
+    "summary": {"type": "object", "required": ["manifest_records", "unique_paths_observed", "files_examined", "bytes_examined", "retained_bytes", "retained_byte_exclusions", "findings_by_severity", "findings_by_code", "skipped_validations"]},
+    "findings": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["code", "severity", "title", "message", "location", "record_id", "source_key", "entity_id", "index_record_id", "expected", "actual", "profile", "check_version", "remediation"], "properties": {"code": {"type": "string", "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)+$"}, "severity": {"enum": ["error", "warning", "info"]}, "title": {"type": "string"}, "message": {"type": "string"}, "location": {"type": "object"}, "record_id": {"type": ["string", "null"]}, "source_key": {"type": ["string", "null"]}, "entity_id": {"type": ["string", "null"]}, "index_record_id": {"type": ["string", "null"]}, "expected": {}, "actual": {}, "profile": {"type": "string"}, "check_version": {"type": "string"}, "remediation": {"type": "string"}}}},
+    "exit": {"type": "object", "required": ["code", "classification"], "properties": {"code": {"type": "integer", "minimum": 0, "maximum": 4}, "classification": {"type": "string"}}}
+  }
+}
+

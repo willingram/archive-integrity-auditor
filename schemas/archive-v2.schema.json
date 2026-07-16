@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.archive-integrity-auditor.invalid/archive-v2.schema.json",
+  "title": "Generic archive metadata v2 (Companies House Downloader compatible)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "format_version", "created_at", "producer", "filename_policy", "source_adapters", "content_roots"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "format_version": {"type": "object", "additionalProperties": false, "required": ["major", "minor"], "properties": {"major": {"const": 2}, "minor": {"type": "integer", "minimum": 0}}},
+    "created_at": {"type": "string", "format": "date-time"},
+    "producer": {"type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": {"name": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1}}},
+    "filename_policy": {"type": "object", "additionalProperties": false, "required": ["id", "max_filename_bytes", "max_relative_path_bytes", "case_insensitive_collisions"], "properties": {"id": {"type": "string", "minLength": 1}, "max_filename_bytes": {"type": "integer", "minimum": 64}, "max_relative_path_bytes": {"type": "integer", "minimum": 128}, "case_insensitive_collisions": {"const": true}}},
+    "source_adapters": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "content_roots": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+  }
+}
+

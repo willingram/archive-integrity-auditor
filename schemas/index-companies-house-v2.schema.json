@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.archive-integrity-auditor.invalid/index-companies-house-v2.schema.json",
+  "title": "Companies House filing index record v2",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "index_record_id", "source_adapter", "entity_id", "entity_name", "filing_key", "filing_date", "filing_type", "description", "description_dates", "representations", "download_available", "observed_at", "source_index_url", "page_number", "row_position", "source_row_id", "migration"],
+  "properties": {
+    "schema_version": {"const": "2.0"}, "index_record_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source_adapter": {"type": "string"}, "entity_id": {"type": "string"}, "entity_name": {"type": "string"}, "filing_key": {"type": "string"},
+    "filing_date": {"type": "string", "format": "date"}, "filing_type": {"type": "string"}, "description": {"type": "string"},
+    "description_dates": {"type": "array", "items": {"type": "string", "format": "date"}},
+    "representations": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["document_key", "representation", "requested_url", "link_text", "page_count_reported"], "properties": {"document_key": {"type": "string"}, "representation": {"type": "string"}, "requested_url": {"type": "string", "format": "uri"}, "link_text": {"type": "string"}, "page_count_reported": {"type": ["integer", "null"], "minimum": 0}}}},
+    "download_available": {"type": "boolean"}, "observed_at": {"type": "string", "format": "date-time"}, "source_index_url": {"type": "string", "format": "uri"},
+    "page_number": {"type": "integer", "minimum": 1}, "row_position": {"type": "integer", "minimum": 1}, "source_row_id": {"type": ["string", "null"]},
+    "migration": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["from_schema", "source_line", "derivations", "legacy_record"], "properties": {"from_schema": {"const": 1}, "source_line": {"type": "integer", "minimum": 1}, "derivations": {"type": "array", "items": {"type": "object"}}, "legacy_record": {"type": "object"}}}]}
+  }
+}
+

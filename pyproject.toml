@@ -1,0 +1,109 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "archive-integrity-auditor"
+version = "0.1.0"
+description = "Deterministic offline integrity audits for manifested document archives"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Archive Integrity Auditor contributors" }]
+keywords = ["archive", "integrity", "audit", "provenance"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: System :: Archiving",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+  "jsonschema>=4.23",
+  "pypdf>=5,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.9",
+  "twine>=6",
+  "types-jsonschema>=4.23",
+]
+
+[dependency-groups]
+dev = [
+  "build>=1.2",
+  "mypy>=1.13",
+  "pytest>=8.3",
+  "ruff>=0.9",
+  "twine>=6",
+  "types-jsonschema>=4.23",
+]
+
+[project.scripts]
+aia = "archive_integrity_auditor.cli:entrypoint"
+archive-integrity-auditor = "archive_integrity_auditor.cli:entrypoint"
+
+[tool.hatch.build]
+include = [
+  "src/archive_integrity_auditor/**",
+  "schemas/**",
+  "examples/**",
+  "README.md",
+  "LICENSE",
+  "CHANGELOG.md",
+  "DESIGN.md",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/archive_integrity_auditor"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"schemas" = "archive_integrity_auditor/data/schemas"
+"examples" = "archive_integrity_auditor/data/examples"
+"README.md" = "archive_integrity_auditor/data/README.md"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/schemas",
+  "/examples",
+  "/tests",
+  "/docs",
+  "/.github",
+  "/pyproject.toml",
+  "/uv.lock",
+  "/README.md",
+  "/LICENSE",
+  "/CHANGELOG.md",
+  "/CONTRIBUTING.md",
+  "/SECURITY.md",
+  "/DESIGN.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --basetemp=.pytest-tmp"
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "SIM", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
