@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.archive-integrity-auditor.invalid/manifest-companies-house-v2.schema.json",
+  "title": "Companies House Downloader manifest record v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "record_id", "source", "filing", "file", "validation", "provenance", "version", "related_representation_ids", "naming", "source_quality_issues", "notes", "migration"],
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "record_id": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["adapter", "entity_id", "entity_name", "entity_name_override", "filing_key", "document_key", "representation", "requested_url", "final_url", "index_url"],
+      "properties": {
+        "adapter": {"type": "string", "minLength": 1}, "entity_id": {"type": "string", "minLength": 1},
+        "entity_name": {"type": "string", "minLength": 1}, "entity_name_override": {"type": ["string", "null"]},
+        "filing_key": {"type": "string", "minLength": 1}, "document_key": {"type": "string", "minLength": 1},
+        "representation": {"type": "string", "minLength": 1},
+        "requested_url": {"type": "string", "format": "uri"}, "final_url": {"type": "string", "format": "uri"},
+        "index_url": {"type": "string", "format": "uri"}
+      }
+    },
+    "filing": {
+      "type": "object", "additionalProperties": false,
+      "required": ["date", "type", "description", "description_dates"],
+      "properties": {
+        "date": {"type": "string", "format": "date"}, "type": {"type": "string"}, "description": {"type": "string"},
+        "description_dates": {"type": "array", "uniqueItems": true, "items": {"type": "string", "format": "date"}}
+      }
+    },
+    "file": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "media_type", "size_bytes", "sha256", "page_count"],
+      "properties": {
+        "path": {"type": "string", "pattern": "^documents/[^/]+$"}, "media_type": {"type": ["string", "null"]},
+        "size_bytes": {"type": "integer", "minimum": 0}, "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "page_count": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "validation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "detected_media_type", "encrypted", "observations"],
+      "properties": {
+        "status": {"enum": ["valid", "questionable", "invalid"]}, "detected_media_type": {"type": ["string", "null"]},
+        "encrypted": {"type": ["boolean", "null"]},
+        "observations": {"type": "array", "items": {"type": "object", "required": ["code", "severity", "message"], "properties": {"code": {"type": "string"}, "severity": {"enum": ["info", "warning", "error"]}, "message": {"type": "string"}}, "additionalProperties": false}}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["first_retrieved_at", "last_remote_verified_at", "latest_remote_observed_at", "latest_remote_result", "http"],
+      "properties": {
+        "first_retrieved_at": {"type": ["string", "null"], "format": "date-time"},
+        "last_remote_verified_at": {"type": ["string", "null"], "format": "date-time"},
+        "latest_remote_observed_at": {"type": ["string", "null"], "format": "date-time"},
+        "latest_remote_result": {"enum": ["downloaded", "identical", "changed", "not-modified", "missing", "failed", "legacy-unverified"]},
+        "http": {"type": "object", "additionalProperties": false, "required": ["etag", "last_modified"], "properties": {"etag": {"type": ["string", "null"]}, "last_modified": {"type": ["string", "null"]}}}
+      }
+    },
+    "version": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status", "predecessor_record_id", "successor_record_id"],
+      "properties": {
+        "status": {"enum": ["current", "superseded"]},
+        "predecessor_record_id": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"},
+        "successor_record_id": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "related_representation_ids": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "naming": {
+      "type": "object", "additionalProperties": false,
+      "required": ["original_candidate", "description_truncated", "collision_resolution"],
+      "properties": {"original_candidate": {"type": "string"}, "description_truncated": {"type": "boolean"}, "collision_resolution": {"type": ["string", "null"]}}
+    },
+    "source_quality_issues": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": ["string", "null"]},
+    "migration": {
+      "oneOf": [
+        {"type": "null"},
+        {"type": "object", "additionalProperties": false, "required": ["from_schema", "source_line", "derivations", "legacy_record"], "properties": {"from_schema": {"const": 1}, "source_line": {"type": "integer", "minimum": 1}, "derivations": {"type": "array", "items": {"type": "object"}}, "legacy_record": {"type": "object"}}}
+      ]
+    }
+  }
+}

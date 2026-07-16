@@ -3,11 +3,13 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+import pytest
 from conftest import make_generic_archive, manifest_record, write_jsonl
 from pypdf import PdfWriter
 
 from archive_integrity_auditor.engine import audit_archive
 from archive_integrity_auditor.policies import Policy
+from archive_integrity_auditor.validators.pdf import _bounded_page_count
 
 
 def codes(state: object) -> set[str]:
@@ -30,6 +32,75 @@ def test_valid_pdf_and_page_count_mismatch(tmp_path: Path) -> None:
     write_jsonl(archive / "manifest.jsonl", [record])
     state = audit_archive(archive, "generic-v2", Policy(content_validation="safe"))
     assert not any(code.startswith("content.pdf") for code in codes(state))
+
+
+def test_pdf_page_limit_bounds_tree_before_pages_are_flattened() -> None:
+    class FakeReader:
+        is_encrypted = False
+        root_object = {
+            "/Pages": {
+                "/Type": "/Pages",
+                "/Count": 1,
+                "/Kids": [
+                    {"/Type": "/Page"},
+                    {"/Type": "/Page"},
+                ],
+            }
+        }
+
+        @property
+        def pages(self) -> object:
+            raise AssertionError("untrusted page tree was flattened")
+
+    page_count, limit = _bounded_page_count(FakeReader(), 1)  # type: ignore[arg-type]
+    assert page_count is None
+    assert limit == "more than 1 pages"
+
+
+def test_content_worker_is_terminated_at_timeout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive, _ = make_generic_archive(tmp_path / "archive", content=b"bounded")
+
+    class FakeConnection:
+        def close(self) -> None:
+            return
+
+    class FakeProcess:
+        exitcode = None
+
+        def __init__(self) -> None:
+            self.terminated = False
+
+        def start(self) -> None:
+            return
+
+        def join(self, timeout: float | None = None) -> None:
+            return
+
+        def is_alive(self) -> bool:
+            return not self.terminated
+
+        def terminate(self) -> None:
+            self.terminated = True
+
+    process = FakeProcess()
+
+    class FakeContext:
+        def Pipe(self, *, duplex: bool) -> tuple[FakeConnection, FakeConnection]:  # noqa: N802
+            assert duplex is False
+            return FakeConnection(), FakeConnection()
+
+        def Process(self, **kwargs: object) -> FakeProcess:  # noqa: N802
+            return process
+
+    monkeypatch.setattr("archive_integrity_auditor.engine.multiprocessing.get_context", lambda method: FakeContext())
+    state = audit_archive(
+        archive,
+        "generic-v2",
+        Policy(content_validation="safe", content_timeout_seconds=0.01),
+    )
+    assert "content.timeout" in codes(state)
+    assert state.skipped["content time safeguard"] == 1
+    assert process.terminated
 
 
 def test_corrupt_pdf_parser_and_type_mismatch(tmp_path: Path) -> None:

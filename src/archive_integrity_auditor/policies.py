@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import asdict, dataclass, fields, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
 FailOn = Literal["error", "warning"]
@@ -30,6 +30,7 @@ class Policy:
     content_validation: ContentMode = "safe"
     max_content_bytes: int = 100_000_000
     max_pdf_pages: int = 10_000
+    content_timeout_seconds: float = 10.0
     fail_on: FailOn = "error"
     jobs: int = 1
     ignored_url_query_parameters: tuple[str, ...] = ()
@@ -103,5 +104,25 @@ def _validate(policy: Policy) -> None:
         raise ConfigurationError("policy.content_validation must be off, safe, or full")
     if policy.jobs < 1:
         raise ConfigurationError("policy.jobs must be at least 1")
+    if (
+        isinstance(policy.content_timeout_seconds, bool)
+        or not isinstance(policy.content_timeout_seconds, (int, float))
+        or policy.content_timeout_seconds <= 0
+    ):
+        raise ConfigurationError("policy.content_timeout_seconds must be a positive number")
     if policy.max_content_bytes < 1 or policy.max_pdf_pages < 1:
         raise ConfigurationError("content safeguards must be positive")
+    if not policy.content_roots or not all(is_safe_content_root(root) for root in policy.content_roots):
+        raise ConfigurationError("policy.content_roots must contain portable top-level directory names")
+
+
+def is_safe_content_root(value: str) -> bool:
+    """Return whether an inventory root is one portable path component."""
+
+    if not value or value in {".", ".."} or any(ord(character) < 32 for character in value):
+        return False
+    if "/" in value or "\\" in value or value.endswith((".", " ")):
+        return False
+    windows = PureWindowsPath(value)
+    posix = PurePosixPath(value)
+    return not windows.drive and not windows.is_absolute() and not posix.is_absolute()

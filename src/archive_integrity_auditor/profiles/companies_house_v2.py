@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 from ..models import AuditState, Finding, Location, RetainedRecord
 from ..policies import Policy
 from ..schema import iter_jsonl, validation_errors
+from ..stable_ids import stable_digest
 from .base import ProfileInfo
 from .generic_v2 import GenericV2Profile
 
@@ -19,6 +20,7 @@ class CompaniesHouseV2Profile(GenericV2Profile):
         ("2.0",),
         True,
     )
+    manifest_schema = "manifest-companies-house-v2"
 
     def normalize_manifest(
         self,
@@ -144,6 +146,27 @@ class CompaniesHouseV2Profile(GenericV2Profile):
                             )
                         last_filing_date = filing_date
                     index_id = _string(event.value.get("index_record_id"))
+                    adapter = _string(event.value.get("source_adapter"))
+                    entity_id = _string(event.value.get("entity_id"))
+                    filing_key = _string(event.value.get("filing_key"))
+                    if index_id and adapter and entity_id and filing_key:
+                        expected_index_id = stable_digest(adapter, entity_id, filing_key)
+                        if index_id != expected_index_id:
+                            state.add(
+                                Finding(
+                                    "index.record-id-mismatch",
+                                    "error",
+                                    "Index stable identifier mismatch",
+                                    "The index record ID does not match its canonical source identity.",
+                                    Location(relative, event.line, "index_record_id"),
+                                    entity_id=entity_id,
+                                    index_record_id=index_id,
+                                    expected=expected_index_id,
+                                    actual=index_id,
+                                    profile=state.profile,
+                                    remediation="Restore the producer-generated index ID; do not bless a substituted value.",
+                                )
+                            )
                     if index_id:
                         if index_id in seen_index_ids:
                             state.add(

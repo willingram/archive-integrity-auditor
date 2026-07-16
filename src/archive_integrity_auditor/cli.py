@@ -80,7 +80,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{args.finding_code}\n\n{detail[0]}\n\nRemediation: {detail[1]}")
         return 0
     if args.command == "schema":
-        kind = "manifest-v2" if args.profile != "companies-house-legacy-v1" else "report"
+        kind = {
+            "generic-v2": "manifest-v2",
+            "companies-house-v2": "manifest-companies-house-v2",
+            "companies-house-legacy-v1": "report",
+        }[args.profile]
         try:
             rendered = write_schema(kind, args.output)
         except OSError as exc:

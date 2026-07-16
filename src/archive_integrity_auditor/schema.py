@@ -13,7 +13,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 SCHEMA_FILES = {
     "archive-v2": "archive-v2.schema.json",
+    "archive-companies-house-v2": "archive-companies-house-v2.schema.json",
     "manifest-v2": "manifest-v2.schema.json",
+    "manifest-companies-house-v2": "manifest-companies-house-v2.schema.json",
     "index-companies-house-v2": "index-companies-house-v2.schema.json",
     "run-v2": "run-v2.schema.json",
     "report": "audit-report.schema.json",

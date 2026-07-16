@@ -3,21 +3,25 @@
 from __future__ import annotations
 
 import hashlib
+import multiprocessing
 import stat
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
 from .models import AuditState, Finding, Location, Observation, RetainedRecord, Severity
 from .paths import collision_keys, validate_manifest_path
-from .policies import Policy
+from .policies import Policy, is_safe_content_root
 from .profiles import PROFILES, Profile
 from .profiles.companies_house_legacy_v1 import canonical_url
 from .schema import iter_jsonl, parse_json_file, validation_errors
+from .stable_ids import stable_digest
 from .validators import (
     BinaryValidator,
+    DetectedType,
     MarkupValidator,
     PdfValidator,
     declared_type_matches,
@@ -41,6 +45,7 @@ def audit_archive(root: Path, profile_name: str, policy: Policy) -> AuditState:
     selected, metadata = select_profile(resolved_root, profile_name)
     profile = PROFILES[selected]
     schema_version = _schema_version(metadata, selected)
+    invalid_declared_roots: list[str] = []
     if metadata is not None:
         declared_roots = metadata.get("content_roots")
         if (
@@ -48,13 +53,30 @@ def audit_archive(root: Path, profile_name: str, policy: Policy) -> AuditState:
             and isinstance(declared_roots, list)
             and all(isinstance(item, str) for item in declared_roots)
         ):
-            policy = replace(policy, content_roots=tuple(declared_roots))
+            invalid_declared_roots = [item for item in declared_roots if not is_safe_content_root(item)]
+            if not invalid_declared_roots:
+                policy = replace(policy, content_roots=tuple(declared_roots))
     state = AuditState(str(resolved_root), selected, schema_version, policy.to_dict())
+    if invalid_declared_roots:
+        state.add(
+            Finding(
+                "schema.archive-invalid",
+                "error",
+                "Unsafe declared content root",
+                "Content roots must be portable single path components before they can influence inventory traversal.",
+                Location("archive.json", field="content_roots"),
+                expected="portable top-level directory names",
+                actual=invalid_declared_roots,
+                profile=selected,
+                remediation="Replace unsafe content roots at the producer; the auditor used its configured roots.",
+            )
+        )
 
     if selected != "companies-house-legacy-v1":
         if metadata is None:
             raise HardInputError("archive.json is required for archive format v2")
-        for field, message in validation_errors("archive-v2", metadata):
+        archive_schema = "archive-companies-house-v2" if selected == "companies-house-v2" else "archive-v2"
+        for field, message in validation_errors(archive_schema, metadata):
             state.add(
                 Finding(
                     "schema.archive-invalid",
@@ -73,6 +95,7 @@ def audit_archive(root: Path, profile_name: str, policy: Policy) -> AuditState:
     _load_manifest(manifest_path, profile, state)
     _validate_run_records(resolved_root, state)
     _check_record_ids(state)
+    _check_stable_identifiers(state)
     safe_paths = _validate_paths(resolved_root, state.records, state, policy)
     _check_files(state.records, safe_paths, state, policy)
     _check_duplicates(state.records, state, policy)
@@ -202,6 +225,134 @@ def _check_record_ids(state: AuditState) -> None:
                     actual=len(records),
                     profile=state.profile,
                     remediation="Assign one stable unique content-version ID per manifest record.",
+                )
+            )
+
+
+def _check_stable_identifiers(state: AuditState) -> None:
+    """Recompute content-version IDs and cross-record representation identities."""
+
+    identities: dict[int, tuple[str, str, str, str, str, str]] = {}
+    digest_groups: dict[str, set[tuple[str, str, str, str, str]]] = defaultdict(set)
+    filing_groups: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for record in state.records:
+        if not (
+            record.adapter
+            and record.entity_id
+            and record.filing_key
+            and record.document_key
+            and record.representation
+            and record.sha256
+        ):
+            state.skip("stable identifier recomputation skipped for invalid source fields")
+            continue
+        adapter = record.adapter
+        entity_id = record.entity_id
+        filing_key = record.filing_key
+        document_key = record.document_key
+        representation = record.representation
+        sha256 = record.sha256
+        expected_record_id = stable_digest(adapter, document_key, representation, sha256)
+        if record.record_id != expected_record_id:
+            state.add(
+                Finding(
+                    "manifest.record-id-mismatch",
+                    "error",
+                    "Manifest stable identifier mismatch",
+                    "The manifest record ID does not match its canonical content-version identity.",
+                    Location("manifest.jsonl", record.line, "record_id"),
+                    record.record_id,
+                    record.document_key,
+                    record.entity_id,
+                    expected=expected_record_id,
+                    actual=record.record_id,
+                    profile=state.profile,
+                    remediation="Restore the producer-generated record ID; do not bless a substituted value.",
+                )
+            )
+        representation_id = stable_digest(adapter, entity_id, document_key, representation)
+        identity_key = (adapter, entity_id, filing_key, document_key, representation, representation_id)
+        identities[id(record)] = identity_key
+        digest_groups[representation_id].add(identity_key[:5])
+        filing_groups[(adapter, entity_id, filing_key)].add(representation_id)
+
+    for record in state.records:
+        stored_identity = identities.get(id(record))
+        if stored_identity is None:
+            continue
+        adapter, entity_id, filing_key, _document_key, _representation, own_id = stored_identity
+        raw_related = record.raw.get("related_representation_ids")
+        if not isinstance(raw_related, list) or not all(isinstance(value, str) for value in raw_related):
+            continue
+        actual = set(raw_related)
+        if own_id in actual:
+            state.add(
+                Finding(
+                    "manifest.related-representation-self",
+                    "error",
+                    "Related representation self-reference",
+                    "A record names its own stable source-representation identity as related.",
+                    Location("manifest.jsonl", record.line, "related_representation_ids"),
+                    record.record_id,
+                    record.document_key,
+                    record.entity_id,
+                    actual=own_id,
+                    profile=state.profile,
+                    remediation="Remove the self-reference and regenerate relationships from the source filing.",
+                )
+            )
+        for related_id in sorted(actual):
+            targets = digest_groups.get(related_id, set())
+            if not targets:
+                state.add(
+                    Finding(
+                        "manifest.related-representation-unresolved",
+                        "error",
+                        "Related representation is unresolved",
+                        "No manifested source representation has the referenced stable identity.",
+                        Location("manifest.jsonl", record.line, "related_representation_ids"),
+                        record.record_id,
+                        record.document_key,
+                        record.entity_id,
+                        expected="stable identity of a manifested representation",
+                        actual=related_id,
+                        profile=state.profile,
+                        remediation="Restore the related representation or remove the invalid relationship at the producer.",
+                    )
+                )
+            elif any(target[:3] != (adapter, entity_id, filing_key) for target in targets):
+                state.add(
+                    Finding(
+                        "manifest.related-representation-cross-filing",
+                        "error",
+                        "Related representation crosses filing identity",
+                        "A related representation resolves outside this adapter, entity, and filing.",
+                        Location("manifest.jsonl", record.line, "related_representation_ids"),
+                        record.record_id,
+                        record.document_key,
+                        record.entity_id,
+                        expected=(adapter, entity_id, filing_key),
+                        actual=sorted(target[:3] for target in targets),
+                        profile=state.profile,
+                        remediation="Regenerate relationships from representations belonging to the same source filing.",
+                    )
+                )
+        expected = filing_groups[(adapter, entity_id, filing_key)] - {own_id}
+        if actual != expected:
+            state.add(
+                Finding(
+                    "manifest.related-representation-mismatch",
+                    "error",
+                    "Related representation set mismatch",
+                    "The relationship set is not the complete set of other manifested identities for this filing.",
+                    Location("manifest.jsonl", record.line, "related_representation_ids"),
+                    record.record_id,
+                    record.document_key,
+                    record.entity_id,
+                    expected=sorted(expected),
+                    actual=sorted(actual),
+                    profile=state.profile,
+                    remediation="Regenerate symmetric relationships from all representations in the source filing.",
                 )
             )
 
@@ -749,9 +900,6 @@ def _content_validate(
     if policy.content_validation == "off":
         state.skip("content validation disabled", len(records))
         return
-    pdf = PdfValidator()
-    markup = MarkupValidator()
-    binary = BinaryValidator()
     for record in records:
         if record.path is None or id(record) not in safe_paths:
             continue
@@ -799,9 +947,35 @@ def _content_validate(
                 )
             )
         selected_type = record.media_type or detected.media_type
-        validator = pdf if selected_type == "application/pdf" else markup if selected_type in markup.media_types else binary
         try:
-            state.findings.extend(validator.validate(safe_paths[id(record)], record, detected, policy, state.profile))
+            result = _run_validator(
+                safe_paths[id(record)],
+                record,
+                detected,
+                selected_type,
+                policy,
+                state.profile,
+            )
+            if result is None:
+                state.add(
+                    Finding(
+                        "content.timeout",
+                        "warning",
+                        "Content validation time safeguard",
+                        "Structural parsing exceeded the configured wall-clock limit and was terminated.",
+                        Location(record.path, record.line),
+                        record.record_id,
+                        record.document_key,
+                        record.entity_id,
+                        expected=f"complete within {policy.content_timeout_seconds:g} seconds",
+                        actual="worker terminated at timeout",
+                        profile=state.profile,
+                        remediation="Inspect the artifact in an isolated tool before raising the timeout.",
+                    )
+                )
+                state.skip("content time safeguard")
+            else:
+                state.findings.extend(result)
         except Exception as exc:  # noqa: BLE001 - validator isolation is a hard product requirement
             state.add(
                 Finding(
@@ -817,6 +991,70 @@ def _content_validate(
                     remediation="Report the artifact and parser version; continue auditing other files.",
                 )
             )
+
+
+def _run_validator(
+    path: Path,
+    record: RetainedRecord,
+    detected: DetectedType,
+    selected_type: str | None,
+    policy: Policy,
+    profile: str,
+) -> list[Finding] | None:
+    context = multiprocessing.get_context("spawn")
+    receiving, sending = context.Pipe(duplex=False)
+    process = context.Process(
+        target=_validator_worker,
+        args=(sending, path, record, detected, selected_type, policy, profile),
+        daemon=True,
+    )
+    try:
+        process.start()
+        sending.close()
+        process.join(policy.content_timeout_seconds)
+        if process.is_alive():
+            process.terminate()
+            process.join()
+            return None
+        if not receiving.poll():
+            raise RuntimeError(f"content validator worker exited with code {process.exitcode} without a result")
+        status, payload = receiving.recv()
+        if status == "error":
+            raise RuntimeError(str(payload))
+        if not isinstance(payload, list) or not all(isinstance(item, Finding) for item in payload):
+            raise RuntimeError("content validator worker returned an invalid result")
+        return payload
+    finally:
+        sending.close()
+        receiving.close()
+        if process.is_alive():
+            process.terminate()
+            process.join()
+
+
+def _validator_worker(
+    connection: Connection,
+    path: Path,
+    record: RetainedRecord,
+    detected: DetectedType,
+    selected_type: str | None,
+    policy: Policy,
+    profile: str,
+) -> None:
+    try:
+        markup = MarkupValidator()
+        validator = (
+            PdfValidator()
+            if selected_type == "application/pdf"
+            else markup
+            if selected_type in markup.media_types
+            else BinaryValidator()
+        )
+        connection.send(("ok", validator.validate(path, record, detected, policy, profile)))
+    except BaseException as exc:  # noqa: BLE001 - worker must serialize every parser failure
+        connection.send(("error", f"{type(exc).__name__}: {exc}"))
+    finally:
+        connection.close()
 
 
 def _string(value: object) -> str | None:
