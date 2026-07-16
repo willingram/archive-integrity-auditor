@@ -45,6 +45,17 @@ def test_corrupt_pdf_parser_and_type_mismatch(tmp_path: Path) -> None:
     state = audit_archive(archive, "generic-v2", Policy(content_validation="safe"))
     assert {"content.type-mismatch", "content.pdf-signature"} <= codes(state)
 
+    xhtml = b"<?xml version='1.0'?><html xmlns='http://www.w3.org/1999/xhtml'/>"
+    record = manifest_record(
+        xhtml,
+        path="documents/wrong-extension.pdf",
+        media_type="application/xhtml+xml",
+        representation="xhtml",
+    )
+    archive, _ = make_generic_archive(tmp_path / "extension", content=xhtml, record=record)
+    state = audit_archive(archive, "generic-v2", Policy(content_validation="safe"))
+    assert "content.type-mismatch" in codes(state)
+
 
 def test_markup_well_formed_error_page_and_encoding(tmp_path: Path) -> None:
     malformed = b"<?xml version='1.0'?><html><broken></html>"

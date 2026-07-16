@@ -1,10 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://schemas.archive-integrity-auditor.invalid/run-v2.schema.json",
-  "title": "Producer run record v2",
+  "title": "Producer run record v2 (Companies House Downloader compatible)",
   "type": "object",
+  "additionalProperties": false,
   "required": ["schema_version", "run_id", "command", "started_at", "ended_at", "tool", "requested_entities", "configuration", "entity_observations", "decisions", "retries", "downloaded_bytes", "counts", "failures", "exit_code", "exit_classification"],
-  "properties": {"schema_version": {"const": "2.0"}},
-  "additionalProperties": true
+  "properties": {
+    "schema_version": {"const": "2.0"},
+    "run_id": {"type": "string"},
+    "command": {"enum": ["collect", "refresh", "migrate", "example"]},
+    "started_at": {"type": "string", "format": "date-time"},
+    "ended_at": {"type": "string", "format": "date-time"},
+    "tool": {"type": "object", "additionalProperties": false, "required": ["name", "version"], "properties": {"name": {"const": "companies-house-downloader"}, "version": {"type": "string"}}},
+    "requested_entities": {"type": "array", "items": {"type": "string"}},
+    "configuration": {"type": "object"},
+    "entity_observations": {"type": "array", "items": {"type": "object"}},
+    "decisions": {"type": "array", "items": {"type": "object"}},
+    "retries": {"type": "array", "items": {"type": "object"}},
+    "downloaded_bytes": {"type": "integer", "minimum": 0},
+    "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "failures": {"type": "array", "items": {"type": "object"}},
+    "exit_code": {"type": "integer", "minimum": 0, "maximum": 5},
+    "exit_classification": {"enum": ["success", "partial-failure", "usage-error", "archive-error", "lock-conflict", "internal-error"]}
+  }
 }
-

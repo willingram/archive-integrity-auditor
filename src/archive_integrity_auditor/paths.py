@@ -66,9 +66,6 @@ def validate_manifest_path(root: Path, raw: object, symlink_policy: str) -> Path
         resolved = candidate.resolve(strict=False)
     except (OSError, RuntimeError) as exc:
         return _reject("path.resolve-failed", f"Path could not be resolved safely: {exc}")
-    if not _is_within(resolved, root_resolved):
-        return _reject("path.escape", "Resolved path escapes the archive root.")
-
     cursor = root
     for part in parts:
         cursor = cursor / part
@@ -86,6 +83,8 @@ def validate_manifest_path(root: Path, raw: object, symlink_policy: str) -> Path
             return _reject("path.resolve-failed", f"Symlink could not be resolved safely: {exc}")
         if not _is_within(target, root_resolved):
             return _reject("path.symlink-escape", "Symlink target escapes the archive root.")
+    if not _is_within(resolved, root_resolved):
+        return _reject("path.escape", "Resolved path escapes the archive root.")
     return PathDecision(True, resolved, portability_codes=tuple(sorted(set(portability))))
 
 

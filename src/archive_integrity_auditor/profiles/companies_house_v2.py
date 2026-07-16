@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from ..models import AuditState, Finding, Location, RetainedRecord
 from ..policies import Policy
@@ -18,6 +19,38 @@ class CompaniesHouseV2Profile(GenericV2Profile):
         ("2.0",),
         True,
     )
+
+    def normalize_manifest(
+        self,
+        raw: dict[str, Any],
+        line: int,
+        state: AuditState,
+    ) -> RetainedRecord | None:
+        record = super().normalize_manifest(raw, line, state)
+        if record is None:
+            return None
+        if record.adapter != "companies-house-html":
+            state.add(
+                Finding(
+                    "profile.adapter-mismatch",
+                    "error",
+                    "Manifest adapter does not match profile",
+                    "Companies House v2 records must use the companies-house-html adapter.",
+                    Location("manifest.jsonl", line, "source.adapter"),
+                    record.record_id,
+                    record.document_key,
+                    record.entity_id,
+                    expected="companies-house-html",
+                    actual=record.adapter,
+                    profile=state.profile,
+                    remediation="Select the correct profile or restore the producer's adapter identity.",
+                )
+            )
+        source = raw.get("source")
+        if isinstance(source, dict):
+            for field in ("requested_url", "final_url", "index_url"):
+                _check_https_url(source.get(field), "manifest.jsonl", line, f"source.{field}", state)
+        return record
 
     def reconcile(self, root: Path, records: list[RetainedRecord], state: AuditState, policy: Policy) -> None:
         index_dir = root / "indexes"
@@ -42,6 +75,7 @@ class CompaniesHouseV2Profile(GenericV2Profile):
         seen_index_ids: dict[str, tuple[str, int]] = {}
         for path in sorted(index_dir.glob("*.jsonl"), key=lambda item: item.name.casefold()):
             relative = path.relative_to(root).as_posix()
+            last_filing_date: str | None = None
             try:
                 events = iter_jsonl(path)
                 for event in events:
@@ -72,6 +106,43 @@ class CompaniesHouseV2Profile(GenericV2Profile):
                                 remediation="Regenerate the index with a compatible v2 producer.",
                             )
                         )
+                    _check_https_url(
+                        event.value.get("source_index_url"),
+                        relative,
+                        event.line,
+                        "source_index_url",
+                        state,
+                    )
+                    representations = event.value.get("representations")
+                    if isinstance(representations, list):
+                        for position, representation in enumerate(representations):
+                            if isinstance(representation, dict):
+                                _check_https_url(
+                                    representation.get("requested_url"),
+                                    relative,
+                                    event.line,
+                                    f"representations.{position}.requested_url",
+                                    state,
+                                )
+                    filing_date = event.value.get("filing_date")
+                    if isinstance(filing_date, str):
+                        if last_filing_date is not None and filing_date < last_filing_date:
+                            state.add(
+                                Finding(
+                                    "index.order-invalid",
+                                    "error",
+                                    "Index is not chronological",
+                                    "Filing-index records must be ordered oldest to newest.",
+                                    Location(relative, event.line, "filing_date"),
+                                    index_record_id=_string(event.value.get("index_record_id")),
+                                    entity_id=_string(event.value.get("entity_id")),
+                                    expected=f"date on or after {last_filing_date}",
+                                    actual=filing_date,
+                                    profile=state.profile,
+                                    remediation="Regenerate the latest complete chronological company index.",
+                                )
+                            )
+                        last_filing_date = filing_date
                     index_id = _string(event.value.get("index_record_id"))
                     if index_id:
                         if index_id in seen_index_ids:
@@ -152,6 +223,7 @@ class CompaniesHouseV2Profile(GenericV2Profile):
                     "filing.date": (index.get("filing_date"), record.filing_date),
                     "filing.type": (index.get("filing_type"), record.filing_type),
                     "filing.description": (index.get("description"), record.description),
+                    "source.requested_url": (representation.get("requested_url"), record.requested_url),
                 }
                 for field, (latest, retained) in drift.items():
                     if latest != retained:
@@ -210,3 +282,28 @@ class CompaniesHouseV2Profile(GenericV2Profile):
 
 def _string(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _check_https_url(
+    value: object,
+    path: str,
+    line: int,
+    field: str,
+    state: AuditState,
+) -> None:
+    parsed = urlsplit(value) if isinstance(value, str) else None
+    if parsed is not None and parsed.scheme.casefold() == "https" and parsed.netloc:
+        return
+    state.add(
+        Finding(
+            "schema.url-invalid",
+            "error",
+            "Companies House URL is not absolute HTTPS",
+            "The profile contract requires absolute HTTPS source URLs.",
+            Location(path, line, field),
+            expected="absolute HTTPS URL",
+            actual=value,
+            profile=state.profile,
+            remediation="Restore the exact HTTPS URL emitted by the compatible producer.",
+        )
+    )

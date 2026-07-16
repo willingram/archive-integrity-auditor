@@ -71,6 +71,7 @@ def audit_archive(root: Path, profile_name: str, policy: Policy) -> AuditState:
     if not manifest_path.is_file():
         raise HardInputError("Required manifest.jsonl is missing or not a regular file")
     _load_manifest(manifest_path, profile, state)
+    _validate_run_records(resolved_root, state)
     _check_record_ids(state)
     safe_paths = _validate_paths(resolved_root, state.records, state, policy)
     _check_files(state.records, safe_paths, state, policy)
@@ -100,12 +101,17 @@ def select_profile(root: Path, requested: str) -> tuple[str, dict[str, Any] | No
             raise HardInputError("archive.json has no valid format_version.major")
         if version["major"] != 2:
             raise HardInputError(f"Unsupported archive format major version: {version['major']}")
+        if version.get("minor") != 0:
+            raise HardInputError(f"Unsupported archive format minor version: {version.get('minor')!r}")
         schema_version = metadata.get("schema_version")
         if not isinstance(schema_version, str) or not schema_version.startswith("2."):
             raise HardInputError(f"Unsupported archive schema version: {schema_version!r}")
-    legacy_markers = bool(list(root.glob("filing-history-*.jsonl"))) and not metadata_path.exists()
+    legacy_files = list(root.glob("filing-history-*.jsonl"))
+    legacy_markers = bool(legacy_files) and not metadata_path.exists()
     if requested == "auto":
         if metadata is not None:
+            if legacy_files:
+                raise HardInputError("Profile auto-detection is ambiguous between v2 metadata and legacy indexes")
             adapters = metadata.get("source_adapters")
             if isinstance(adapters, list) and "companies-house-html" in adapters:
                 return "companies-house-v2", metadata
@@ -196,6 +202,54 @@ def _check_record_ids(state: AuditState) -> None:
                     actual=len(records),
                     profile=state.profile,
                     remediation="Assign one stable unique content-version ID per manifest record.",
+                )
+            )
+
+
+def _validate_run_records(root: Path, state: AuditState) -> None:
+    run_dir = root / "runs"
+    if not run_dir.exists():
+        return
+    if not run_dir.is_dir():
+        state.add(
+            Finding(
+                "run.directory-invalid",
+                "error",
+                "Run metadata location is not a directory",
+                "The archive's runs entry must be a directory when present.",
+                Location("runs"),
+                profile=state.profile,
+                remediation="Restore the producer's run-record directory.",
+            )
+        )
+        return
+    for path in sorted(run_dir.glob("*.json"), key=lambda item: item.name.casefold()):
+        relative = path.relative_to(root).as_posix()
+        try:
+            value = parse_json_file(path)
+        except (OSError, ValueError) as exc:
+            state.add(
+                Finding(
+                    "run.read-failed",
+                    "error",
+                    "Run record could not be parsed",
+                    str(exc),
+                    Location(relative),
+                    profile=state.profile,
+                    remediation="Restore a valid producer run record.",
+                )
+            )
+            continue
+        for field, message in validation_errors("run-v2", value):
+            state.add(
+                Finding(
+                    "schema.run-invalid",
+                    "error",
+                    "Run-record schema violation",
+                    message,
+                    Location(relative, field=field),
+                    profile=state.profile,
+                    remediation="Regenerate run metadata with a compatible v2 producer.",
                 )
             )
 
@@ -499,11 +553,13 @@ def _check_versions(records: list[RetainedRecord], state: AuditState) -> None:
                 )
             )
         inbound: Counter[str] = Counter()
+        children: Counter[str] = Counter()
         for record in chain:
             if record.successor_id:
                 inbound[record.successor_id] += 1
                 _check_link(record, record.successor_id, "successor", by_id, state)
             if record.predecessor_id:
+                children[record.predecessor_id] += 1
                 _check_link(record, record.predecessor_id, "predecessor", by_id, state)
             if record.version_status == "current" and record.successor_id is not None:
                 _version_finding("version.current-has-successor", record, state)
@@ -518,6 +574,23 @@ def _check_versions(records: list[RetainedRecord], state: AuditState) -> None:
                         "Version chain branches",
                         "More than one record links to the same successor.",
                         record_id=target,
+                        source_key=str(identity[2]),
+                        entity_id=identity[1],
+                        expected=1,
+                        actual=count,
+                        profile=state.profile,
+                        remediation="Reconstruct a single ordered chain from trusted producer history.",
+                    )
+                )
+        for parent, count in children.items():
+            if count > 1:
+                state.add(
+                    Finding(
+                        "version.branch",
+                        "error",
+                        "Version chain branches",
+                        "More than one version names the same predecessor.",
+                        record_id=parent,
                         source_key=str(identity[2]),
                         entity_id=identity[1],
                         expected=1,
@@ -705,7 +778,10 @@ def _content_validate(
             state.skip("content size safeguard")
             continue
         detected = detect_type(safe_paths[id(record)])
-        if record.media_type and not declared_type_matches(record.media_type, detected.media_type):
+        extension_type = _extension_media_type(record.path)
+        type_disagreement = record.media_type and not declared_type_matches(record.media_type, detected.media_type)
+        extension_disagreement = extension_type and not declared_type_matches(extension_type, detected.media_type)
+        if type_disagreement or extension_disagreement:
             state.add(
                 Finding(
                     "content.type-mismatch",
@@ -716,8 +792,8 @@ def _content_validate(
                     record.record_id,
                     record.document_key,
                     record.entity_id,
-                    expected=record.media_type,
-                    actual=detected.media_type,
+                    expected={"declared": record.media_type, "extension": extension_type},
+                    actual={"detected": detected.media_type, "signature": detected.signature},
                     profile=state.profile,
                     remediation="Recover the intended representation or correct producer metadata from evidence.",
                 )
@@ -745,3 +821,14 @@ def _content_validate(
 
 def _string(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _extension_media_type(path: str) -> str | None:
+    suffix = Path(path).suffix.casefold()
+    return {
+        ".pdf": "application/pdf",
+        ".xhtml": "application/xhtml+xml",
+        ".xml": "application/xml",
+        ".html": "text/html",
+        ".htm": "text/html",
+    }.get(suffix)

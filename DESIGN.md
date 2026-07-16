@@ -53,9 +53,9 @@ Manifest filing metadata is a retrieval-time snapshot. If the latest index retai
 but changes date, type, or exact description, the auditor reports `index.metadata-drift` as a provenance warning.
 It does not mislabel drift as byte corruption or silently rewrite history.
 
-The packaged fixture is newline-normalized for distribution portability and therefore has a recomputed content hash
-and stable content-version ID. Acceptance tests also audit an exact byte-for-byte copy of the producer's committed
-fixture at validation time; production code has no dependency on that repository.
+The packaged fixture is an exact byte-for-byte copy of the producer's committed compatibility fixture. Repository
+attributes force LF for persisted contract files so checkout settings cannot silently change its size, SHA-256, or
+stable content-version ID. Production code has no dependency on the producer repository.
 
 ## Legacy-v1 agreement
 
@@ -78,4 +78,3 @@ called structurally valid. Size and page safeguards bound parser exposure; valid
 JSON keys and finding order are stable. Timing fields and the absolute audited root are intentionally variable and
 must be normalized for byte-comparison tests. Finding codes are public API: their meanings may be extended with
 evidence, but not repurposed.
-

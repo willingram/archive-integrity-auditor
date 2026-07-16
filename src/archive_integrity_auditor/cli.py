@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .engine import HardInputError, audit_archive
+from .finding_codes import explain_finding
 from .policies import ConfigurationError, load_policy
 from .profiles import PROFILES
 from .reports import (
@@ -22,44 +23,6 @@ from .reports import (
     write_reports,
 )
 from .schema import write_schema
-
-FINDING_HELP: dict[str, tuple[str, str]] = {
-    "file.hash-mismatch": ("SHA-256 differs from the manifest.", "Recover the exact recorded bytes."),
-    "file.size-mismatch": ("Byte count differs from the manifest.", "Recover the exact recorded bytes."),
-    "file.missing": ("A manifested retained file is absent.", "Restore it from a trusted copy."),
-    "path.escape": ("A resolved path leaves the archive root.", "Use a contained archive-relative path."),
-    "path.parent-traversal": (
-        "A path contains a parent-traversal segment.",
-        "Remove traversal and regenerate metadata.",
-    ),
-    "path.absolute": ("An absolute or UNC path was supplied.", "Use a normalized archive-relative path."),
-    "path.symlink-escape": ("A symlink target leaves the archive root.", "Remove the escaping link."),
-    "schema.manifest-invalid": (
-        "A manifest record violates its published schema.",
-        "Fix the producer contract.",
-    ),
-    "index.current-cardinality": (
-        "An index representation does not match exactly one same-entity current record.",
-        "Restore the missing record or resolve duplicate currents.",
-    ),
-    "version.cycle": ("Successor links form a cycle.", "Reconstruct an acyclic ordered chain."),
-    "inventory.orphan-source": (
-        "A source-like file has no manifest record.",
-        "Recover provenance or review it.",
-    ),
-    "content.type-mismatch": (
-        "Declared and detected types disagree.",
-        "Recover the intended representation.",
-    ),
-    "content.binary-unvalidated": (
-        "No structural parser exists for this binary type.",
-        "Use a trusted format-specific tool if required.",
-    ),
-    "legacy.field-absent": (
-        "A documented mixed-shape v1 record omits a later-added field.",
-        "Record derivations explicitly during migration.",
-    ),
-}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -110,7 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return 0
     if args.command == "explain":
-        detail = FINDING_HELP.get(args.finding_code)
+        detail = explain_finding(args.finding_code)
         if detail is None:
             print(f"Unknown finding code: {args.finding_code}", file=sys.stderr)
             return 2

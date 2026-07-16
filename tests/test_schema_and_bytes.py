@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import make_generic_archive, manifest_record, write_jsonl
+from conftest import make_generic_archive, manifest_record, write_json, write_jsonl
 
 from archive_integrity_auditor.engine import HardInputError, audit_archive
 from archive_integrity_auditor.policies import Policy
@@ -71,6 +71,27 @@ def test_unknown_major_version_is_hard_input(tmp_path: Path) -> None:
     write_jsonl(archive / "manifest.jsonl", [record])
     with pytest.raises(HardInputError):
         audit_archive(archive, "generic-v2", Policy())
+
+
+def test_unknown_minor_and_ambiguous_auto_are_hard_input(tmp_path: Path) -> None:
+    archive, _ = make_generic_archive(tmp_path / "archive")
+    metadata = json.loads((archive / "archive.json").read_text(encoding="utf-8"))
+    metadata["format_version"]["minor"] = 1
+    write_json(archive / "archive.json", metadata)
+    with pytest.raises(HardInputError):
+        audit_archive(archive, "auto", Policy())
+    metadata["format_version"]["minor"] = 0
+    write_json(archive / "archive.json", metadata)
+    write_jsonl(archive / "filing-history-leftover.jsonl", [])
+    with pytest.raises(HardInputError):
+        audit_archive(archive, "auto", Policy())
+
+
+def test_invalid_run_record_is_structured_finding(tmp_path: Path) -> None:
+    archive, _ = make_generic_archive(tmp_path / "archive")
+    write_json(archive / "runs" / "bad.json", {"schema_version": "2.0"})
+    state = audit_archive(archive, "generic-v2", Policy(content_validation="off"))
+    assert "schema.run-invalid" in codes(state)
 
 
 def test_custom_declared_content_root_is_used(tmp_path: Path) -> None:

@@ -42,6 +42,19 @@ def test_cycle_branch_cross_source_and_multiple_current(tmp_path: Path) -> None:
     assert {"version.cycle", "version.current-cardinality"} <= codes(state)
 
 
+def test_branching_version_chain_has_specific_code(tmp_path: Path) -> None:
+    archive, old, new = two_version_archive(tmp_path / "archive")
+    branch = manifest_record(
+        b"branch",
+        path="documents/branch.bin",
+        predecessor=old["record_id"],
+    )
+    write_jsonl(archive / "manifest.jsonl", [old, new, branch])
+    (archive / "documents" / "branch.bin").write_bytes(b"branch")
+    state = audit_archive(archive, "generic-v2", Policy(content_validation="off"))
+    assert "version.branch" in codes(state)
+
+
 def test_missing_and_cross_identity_links(tmp_path: Path) -> None:
     content = b"one"
     first = manifest_record(
@@ -94,3 +107,16 @@ def test_index_metadata_drift_is_warning(copied_producer_fixture: Path) -> None:
     state = audit_archive(copied_producer_fixture, "companies-house-v2", Policy(content_validation="off"))
     assert codes(state) == {"index.metadata-drift"}
     assert state.findings[0].severity == "warning"
+
+
+def test_companies_house_requires_https_and_chronological_index(copied_producer_fixture: Path) -> None:
+    manifest_path = copied_producer_fixture / "manifest.jsonl"
+    record = json.loads(manifest_path.read_text(encoding="utf-8"))
+    record["source"]["final_url"] = "http://fixture.invalid/document"
+    write_jsonl(manifest_path, [record])
+    index_path = next((copied_producer_fixture / "indexes").iterdir())
+    lines = [json.loads(line) for line in index_path.read_text(encoding="utf-8").splitlines()]
+    lines.reverse()
+    write_jsonl(index_path, lines)
+    state = audit_archive(copied_producer_fixture, "companies-house-v2", Policy(content_validation="off"))
+    assert {"schema.url-invalid", "index.order-invalid"} <= codes(state)

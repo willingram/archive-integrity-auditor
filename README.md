@@ -70,8 +70,12 @@ uv run aia audit examples/invalid-missing-file --profile generic-v2 --content-va
 Treat warnings as failures:
 
 ```sh
-uv run aia audit examples/companies-house-v2 --fail-on warning
+uv run aia audit examples/companies-house-v2 --config examples/warning-policy.toml
+uv run aia audit examples/companies-house-v2 --config examples/warning-policy.toml --fail-on warning
 ```
+
+The first warning-policy command reports `content.size-limit` but passes under the default error threshold; the
+second returns exit code 1 because warnings are strict failures.
 
 List profiles and inspect a published schema:
 
@@ -163,4 +167,3 @@ uv run twine check dist/*
 
 CI runs supported Python versions on Windows, Ubuntu, and macOS, then builds distributions and smoke-tests a clean
 wheel installation. Release evidence is recorded in [`docs/VALIDATION.md`](docs/VALIDATION.md).
-

@@ -7,6 +7,7 @@ from conftest import make_generic_archive
 from jsonschema import Draft202012Validator
 
 from archive_integrity_auditor.cli import main
+from archive_integrity_auditor.finding_codes import KNOWN_FINDING_CODES
 from archive_integrity_auditor.schema import load_schema
 
 
@@ -71,6 +72,9 @@ def test_profiles_schema_and_explain(tmp_path: Path, capsys: object) -> None:
     assert json.loads(output.read_text(encoding="utf-8"))["title"]
     assert main(["explain", "file.hash-mismatch"]) == 0
     assert "Recover" in capsys.readouterr().out  # type: ignore[attr-defined]
+    for code in KNOWN_FINDING_CODES:
+        assert main(["explain", code]) == 0
+        capsys.readouterr()  # type: ignore[attr-defined]
 
 
 def test_unknown_configuration_key_is_hard_error(tmp_path: Path) -> None:
@@ -78,3 +82,10 @@ def test_unknown_configuration_key_is_hard_error(tmp_path: Path) -> None:
     config = tmp_path / "bad.toml"
     config.write_text("[policy]\njobz = 2\n", encoding="utf-8")
     assert main(["audit", str(archive), "--config", str(config)]) == 3
+
+
+def test_report_setup_failure_is_hard_error(tmp_path: Path) -> None:
+    archive, _ = make_generic_archive(tmp_path / "archive")
+    destination = tmp_path / "not-a-directory"
+    destination.write_text("occupied", encoding="utf-8")
+    assert main(["audit", str(archive), "--report-dir", str(destination)]) == 3

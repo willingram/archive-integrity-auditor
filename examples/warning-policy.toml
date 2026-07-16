@@ -1,0 +1,4 @@
+[policy]
+content_validation = "safe"
+max_content_bytes = 1
+

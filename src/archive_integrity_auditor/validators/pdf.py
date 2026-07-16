@@ -43,6 +43,25 @@ class PdfValidator:
         try:
             reader = PdfReader(str(path), strict=False)
             encrypted = bool(reader.is_encrypted)
+            validation = record.raw.get("validation")
+            recorded_encryption = validation.get("encrypted") if isinstance(validation, dict) else None
+            if isinstance(recorded_encryption, bool) and recorded_encryption != encrypted:
+                findings.append(
+                    Finding(
+                        "content.pdf-encryption-mismatch",
+                        "error",
+                        "PDF encryption status mismatch",
+                        "The parser's encryption observation differs from the manifest.",
+                        location,
+                        record.record_id,
+                        record.document_key,
+                        record.entity_id,
+                        expected=recorded_encryption,
+                        actual=encrypted,
+                        profile=profile,
+                        remediation="Verify the retained content version and regenerate validation metadata.",
+                    )
+                )
             if encrypted:
                 findings.append(
                     Finding(
