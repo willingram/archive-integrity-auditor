@@ -30,11 +30,7 @@ def test_producer_fixture_bytes_are_the_committed_contract(producer_fixture: Pat
             "8f25091cd3d4f76bfe5d8e64a0603373dc788fbbf733ef4b97d2769cc5d632e8",
         ),
     }
-    actual_paths = {
-        path.relative_to(producer_fixture).as_posix(): path
-        for path in producer_fixture.rglob("*")
-        if path.is_file()
-    }
+    actual_paths = {path.relative_to(producer_fixture).as_posix(): path for path in producer_fixture.rglob("*") if path.is_file()}
     assert set(actual_paths) == set(expected)
     for relative, (size, digest) in expected.items():
         payload = actual_paths[relative].read_bytes()

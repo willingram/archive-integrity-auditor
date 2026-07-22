@@ -17,4 +17,3 @@ def stable_digest(*parts: str) -> str:
     """Hash a canonical JSON array of stable source-identity components."""
 
     return hashlib.sha256(canonical_json(list(parts)).encode("utf-8")).hexdigest()
-
