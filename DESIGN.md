@@ -1,5 +1,11 @@
 # Design and compatibility decisions
 
+## Distribution metadata
+
+Wheel `METADATA` and source-distribution `PKG-INFO` must expose exactly the four canonical project links declared in
+`pyproject.toml`. The distribution inspector fails closed on missing, incorrect, extra, malformed, or duplicate link
+labels.
+
 ## Threat model and read-only boundary
 
 Archive metadata, JSONL records, filenames, URLs, media declarations, version links, indexes, file types, and parser

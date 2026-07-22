@@ -31,6 +31,12 @@ dependencies = [
   "pypdf>=5,<7",
 ]
 
+[project.urls]
+Homepage = "https://github.com/willingram/archive-integrity-auditor"
+Repository = "https://github.com/willingram/archive-integrity-auditor"
+Issues = "https://github.com/willingram/archive-integrity-auditor/issues"
+Changelog = "https://github.com/willingram/archive-integrity-auditor/blob/master/CHANGELOG.md"
+
 [project.optional-dependencies]
 dev = [
   "build>=1.2",
